@@ -7,6 +7,7 @@ import {DATA_DIR,json,readJson} from './store.js';
 import {clientIp,BoundedMap} from './net.js';
 import {metrics,rateSnapshot} from './metrics.js';
 import {listWishes,deleteWish} from './wishes.js';
+import {getSnowmenStatus,setSnowmenCount} from './snowmen.js';
 import {EVENTS,SCHEDULES,CHAT_MODES,getConfig,setConfig,setMusic,chatHistory,deleteChat,clearChat,hub} from './events.js';
 import {listMusic,uploadMusic,deleteMusic,musicUrl,MAX_MUSIC_BYTES} from './music.js';
 
@@ -58,6 +59,16 @@ export async function handleAdmin(req,res){
    json(res,200,{config:await getConfig(),music:(await listMusic()).map(t=>({...t,url:musicUrl(t)})).reverse(),maxMusicMB:MAX_MUSIC_BYTES/1024/1024,options:{events:EVENTS,schedules:SCHEDULES,chat:CHAT_MODES},wishes:[...wishes].reverse(),chat:[...(await chatHistory(500))].reverse(),online:hub.online(),system:{...metrics.snapshot(),...rateSnapshot()}});return true;
   }
   if(path==='/api/admin/config'&&req.method==='PUT'){const body=await readJson(req,2048);if(!body){json(res,400,{error:'Dữ liệu không hợp lệ.'});return true;}json(res,200,{config:await setConfig(body)});return true;}
+  if(path==='/api/admin/snowmen'){
+   if(req.method==='GET'){json(res,200,await getSnowmenStatus());return true;}
+   if(req.method==='PUT'){
+    const body=await readJson(req,256);
+    const state=await setSnowmenCount(body?.count);
+    if(!state)json(res,400,{error:'Nhập số nguyên từ 0 đến 100.'});
+    else json(res,200,state);
+    return true;
+   }
+  }
   // Nhạc DJ: tải file lên / chọn bài & âm lượng / xoá bài
   if(path==='/api/admin/music'&&req.method==='POST'){const r=await uploadMusic(req);json(res,r.status,r.body);return true;}
   if(path==='/api/admin/music'&&req.method==='PUT'){const body=await readJson(req,1024);if(!body){json(res,400,{error:'Dữ liệu không hợp lệ.'});return true;}try{json(res,200,{config:await setMusic(body)});}catch(e){json(res,e.status??500,{error:e.message});}return true;}

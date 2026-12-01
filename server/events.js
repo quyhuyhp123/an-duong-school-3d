@@ -10,7 +10,7 @@ export const EVENTS={none:'Không có sự kiện',dj:'Đêm nhạc DJ',campfire
 export const SCHEDULES={night:'Chỉ khi trời tối (18:30 – 05:00)',always:'Bật ngay, cả ban ngày'};
 export const CHAT_MODES={event:'Mở trong lúc sự kiện diễn ra',always:'Luôn mở',off:'Tắt'};
 // musicId: bài admin chọn cho Đêm nhạc DJ (null = nhạc điện tử tự tạo); musicVolume 0..1; musicStartedAt: mốc để mọi người nghe cùng đoạn
-const DEFAULT_CONFIG={event:'none',schedule:'night',chat:'event',note:'',updatedAt:null,musicId:null,musicVolume:.8,musicStartedAt:0};
+const DEFAULT_CONFIG={event:'none',schedule:'night',chat:'event',note:'',updatedAt:null,musicId:null,musicVolume:.8,musicStartedAt:0,snowEnabled:false,snowAlways:false};
 
 const configStore=jsonFile('events.json',DEFAULT_CONFIG),chatStore=jsonFile('chat.json',[],{batchMs:500}); // chat ghi gộp mỗi 0,5 s
 const MAX_CHAT=500,HISTORY=60,CHAT_GAP_MS=1200;
@@ -33,6 +33,8 @@ export async function setConfig(input){
   schedule:input?.event==='teachers'?'always':Object.hasOwn(SCHEDULES,input?.schedule)?input.schedule:'night',
   chat:Object.hasOwn(CHAT_MODES,input?.chat)?input.chat:'event',
   note:clean(input?.note,120),
+  snowEnabled:typeof input?.snowEnabled==='boolean'?input.snowEnabled:cur.snowEnabled,
+  snowAlways:typeof input?.snowAlways==='boolean'?input.snowAlways:cur.snowAlways,
   updatedAt:new Date().toISOString()});
 }
 // Chọn bài / chỉnh âm lượng — áp dụng ngay cho mọi người

@@ -95,11 +95,47 @@ function MusicCard({data,token,onChanged,notify}){
  </section>;
 }
 
+function SnowmenAdmin({token,notify}){
+ const [state,setState]=useState(null),[draft,setDraft]=useState(null),[saving,setSaving]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{
+  let active=true;
+  const load=async()=>{
+   try{const next=await api('/api/admin/snowmen',{token});if(active){setState(old=>!old||next.serverTime>=old.serverTime?next:old);setError('');}}
+   catch(e){if(active)setError(e.message);}
+  };
+  load();
+  const timer=setInterval(load,5000);
+  return ()=>{active=false;clearInterval(timer);};
+ },[token]);
+ const value=draft??state?.count??'';
+ const valid=value!==''&&Number.isInteger(Number(value))&&Number(value)>=0&&Number(value)<=100;
+ async function save(e){
+  e.preventDefault();
+  if(!valid||saving)return;
+  setSaving(true);
+  try{
+   setState(await api('/api/admin/snowmen',{method:'PUT',token,body:{count:Number(value)}}));
+   setDraft(null);notify('Đã cập nhật lượt đắp người tuyết.');
+  }catch(e){notify(e.message,true);}
+  finally{setSaving(false);}
+ }
+ return <section className="card">
+  <h3>Đắp người tuyết</h3>
+  <p className="muted">{state?`Biển gỗ đang hiển thị ${state.count} / 100 lượt.`:'Đang tải tiến độ…'}</p>
+  {error&&<p role="alert">{error}</p>}
+  <form onSubmit={save}>
+   <label>Số lượt đắp <input className="text" type="number" min="0" max="100" step="1" required value={value} onChange={e=>setDraft(e.target.value)}/></label>
+   <button className="btn primary" type="submit" disabled={!valid||saving||draft===null}>{saving?'Đang lưu…':'Lưu số lượt'}</button>
+  </form>
+  <p className="muted">Đặt 100 lượt để hoàn thành người tuyết và kích hoạt pháo hoa. Vòng mới bắt đầu sau 24 giờ.</p>
+ </section>;
+}
+
 function EventsTab({data,token,onSaved,notify}){
  const [form,setForm]=useState(data.config);const [saving,setSaving]=useState(false);
  // chỉ nạp lại form khi cấu hình thực sự đổi (không xoá phần đang sửa mỗi lần tự làm mới)
  useEffect(()=>setForm(data.config),[data.config.updatedAt]);
- const pickEv=c=>JSON.stringify([c.event,c.schedule,c.chat,c.note]);const dirty=pickEv(form)!==pickEv(data.config);
+ const pickEv=c=>JSON.stringify([c.event,c.schedule,c.chat,c.note,!!c.snowEnabled,!!c.snowAlways]);const dirty=pickEv(form)!==pickEv(data.config);
  async function save(){setSaving(true);try{await api('/api/admin/config',{method:'PUT',body:form,token});notify('Đã áp dụng — mọi người trong trường thấy ngay.');onSaved();}catch(e){notify(e.message,true)}finally{setSaving(false)}}
  const live=form.event!=='none'&&(form.schedule==='always'||isNight());
  return <div className="stack">
@@ -120,6 +156,13 @@ function EventsTab({data,token,onSaved,notify}){
     {Object.entries(data.options.chat).map(([id,label])=><label key={id} className="radio"><input type="radio" name="chat" checked={form.chat===id} onChange={()=>setForm(f=>({...f,chat:id}))}/><span>{label}</span></label>)}
    </section>
   </div>
+  <section className="card"><h3>Tuyết rơi Giáng sinh</h3>
+   {[['off','Tắt tuyết'],['schedule','Tuyết rơi theo giờ'],['always','Luôn bật tuyết rơi']].map(([id,label])=><label key={id} className="radio">
+    <input type="radio" name="snow-mode" checked={(form.snowEnabled?(form.snowAlways?'always':'schedule'):'off')===id} onChange={()=>setForm(f=>({...f,snowEnabled:id!=='off',snowAlways:id==='always'}))}/><span>{label}</span>
+   </label>)}
+   <p className="muted">Mỗi đợt kéo dài 15 phút, bắt đầu lúc 20:00, 21:00, 22:00, 23:00 và 00:00 theo giờ Việt Nam.</p>
+  </section>
+  <SnowmenAdmin token={token} notify={notify}/>
   <MusicCard data={data} token={token} onChanged={onSaved} notify={notify}/>
   <section className="card"><h3>Lời nhắn hiển thị cho người chơi <span className="muted">(tuỳ chọn)</span></h3>
    <input className="text" value={form.note} maxLength={120} onChange={e=>setForm(f=>({...f,note:e.target.value}))} placeholder="VD: Lửa trại khối 12 — 20h tối nay, mời cả trường!"/>

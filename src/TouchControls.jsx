@@ -25,13 +25,12 @@ function HoldButton({code,className,label,children}){
  return <button className={'tc-btn '+className} aria-label={label} onPointerDown={down} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={e=>e.preventDefault()}>{children}</button>;
 }
 
-export function TouchControls({near}){
+export function TouchControls(){
  const [run,setRun]=useState(false);
  useEffect(()=>{const clear=()=>{resetTouch();setRun(false);pressKey('Space','keyup');pressKey('KeyF','keyup');pressKey('KeyE','keyup');};window.addEventListener('pagehide',clear);window.addEventListener('pageshow',clear);window.addEventListener('blur',clear);document.addEventListener('visibilitychange',clear);return()=>{clear();window.removeEventListener('pagehide',clear);window.removeEventListener('pageshow',clear);window.removeEventListener('blur',clear);document.removeEventListener('visibilitychange',clear);};},[]);
  return <div className="tc-layer">
   <Joystick/>
   <div className="tc-buttons">
-   {near&&<HoldButton code="KeyE" className="tc-small" label="Xem ký ức sân trường">E</HoldButton>}
    <button className={'tc-btn tc-small'+(run?' on':'')} aria-pressed={run} aria-label="Chạy" onClick={()=>{touch.run=!run;setRun(!run);}}>🏃</button>
    <HoldButton code="Space" className="tc-jump" label="Nhảy">⤒</HoldButton>
    <HoldButton code="KeyF" className="tc-act" label="Tương tác (F)">F</HoldButton>

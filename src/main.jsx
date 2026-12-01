@@ -1,3 +1,5 @@
+import {ChristmasNoteDialog,useChristmasNotes} from './ChristmasNotes';
+import {CAMPFIRE_POS as TREE_POSITION} from './live';
 import {entryFor} from './transport';
 import React,{Suspense,useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -6,6 +8,10 @@ import {World} from './World';
 import {DayCycle} from './DayCycle';
 import {GreetingBadge,GreetingModal} from './GreetingCard';
 import {useLive,EVENT_INFO,CAMPFIRE_POS} from './live';
+import {useChristmasMusic} from './christmasMusic';
+const previewSnow=import.meta.env.DEV||['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+ ?new URLSearchParams(location.search).get('snow')==='1'
+ :false;
 import {EventPill,ChatDock,ChatPanel} from './EventUI';
 import {PrivateChat} from './PrivateChat';
 import {setEventSound,setListenerPosition,setMusic} from './eventAudio';
@@ -80,9 +86,25 @@ function App(){
   useEffect(()=>{const open=e=>{setBasket(e.detail==='flap'?'flap':'shoot');setMap(false);setAlbum(false);};window.addEventListener('open-basketball',open);return()=>window.removeEventListener('open-basketball',open);},[]);
   const profile=useProfile(),[onboard,setOnboard]=useState('welcome'); // màn hình chào / chọn nhân vật (null = đang chơi)
   const [data,setData]=useState(null),[position,setPosition]=useState({x:8,y:1,z:17}),[destination,setDestination]=useState(()=>({position:entryFor(getProfile()?.transport==='bike'?'bike':'walk'),yaw:0,time:0})); // ngay từ đầu nhân vật đứng ở cổng (sau màn hình chào camera đã khoá sẵn sau lưng)
-  useEffect(()=>{const fn=e=>{if(e.repeat||greet||onboard||prep||basket||lab||e.target?.closest?.('input,textarea,select'))return;if(e.code==='KeyE'&&near&&!map){if(!album)startAlbumMusic().catch(()=>{});setAlbum(!album);}if(e.code==='Escape'){setAlbum(false);setMap(false)}if(e.code==='KeyM'){setMap(v=>!v);setAlbum(false)}};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[album,near,map,greet,onboard,prep,basket,lab]);
-  // Sự kiện ban đêm do trang quản lý chọn (DJ / lửa trại) + phòng trò chuyện
   const live=useLive();
+  const [fireworksUntil,setFireworksUntil]=useState(0);
+  useEffect(()=>{
+   if(!fireworksUntil)return;
+   const timer=setTimeout(()=>setFireworksUntil(0),Math.max(0,fireworksUntil-Date.now()));
+   const exit=e=>{if(e.code==='Escape')setFireworksUntil(0);};
+   window.addEventListener('keydown',exit);
+   return()=>{window.removeEventListener('keydown',exit);clearTimeout(timer);};
+  },[fireworksUntil]);
+  const watchingFireworks=!!fireworksUntil&&live.event!=='campfire';
+  useEffect(()=>{const fn=e=>{if(e.repeat||greet||onboard||prep||basket||lab||watchingFireworks||e.target?.closest?.('input,textarea,select'))return;if(e.code==='KeyE'&&near&&!map){if(!album)startAlbumMusic().catch(()=>{});setAlbum(!album);}if(e.code==='Escape'){setAlbum(false);setMap(false)}if(e.code==='KeyM'){setMap(v=>!v);setAlbum(false)}};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[album,near,map,greet,onboard,prep,basket,lab,watchingFireworks]);
+  // Sự kiện ban đêm do trang quản lý chọn (DJ / lửa trại) + phòng trò chuyện
+
+  const christmasMusic=useChristmasMusic({treeVisible:live.event!=='campfire',albumOpen:album,djPlaying:live.event==='dj'});
+  const [christmasView,setChristmasView]=useState(null);
+  const atChristmasTree=live.event!=='campfire'&&!onboard&&!prep&&!overview&&Math.hypot(position.x-TREE_POSITION[0],position.z-TREE_POSITION[2])<9&&position.y<3;
+  const [christmasNotes,setChristmasNotes]=useChristmasNotes(atChristmasTree);
+  const christmasControls=atChristmasTree&&!map&&!album&&!greet&&!basket&&!lab;
+
   useEffect(()=>{setEventSound(live.event,live.event==='dj'?[0,0,-28]:live.event==='campfire'?CAMPFIRE_POS:null)},[live.event]);
   // Bài nhạc & âm lượng admin chọn cho Đêm nhạc DJ (đổi là áp dụng ngay)
   const m=live.config?.music;
@@ -104,7 +126,7 @@ function App(){
       <color attach="background" args={['#c8dce6']}/><fog attach="fog" args={['#c8dce6',170,320]}/>
       <DayCycle/>
       <Suspense fallback={null}>
-        <World event={live.event} overview={overview} paused={album||map||greet||basket||lab||!!prep||!!onboard} destination={destination} onPosition={setPosition} onNear={setNear} onData={setData}/>
+        <World watchingFireworks={watchingFireworks} onWatchFireworks={setFireworksUntil} onFirstMove={christmasMusic.startOnMove} snowEnabled={previewSnow||live.config?.snowEnabled===true} snowAlways={previewSnow||live.config?.snowAlways===true} snowmenPosition={position} snowmenInteractive={!onboard&&!prep&&!overview&&!map&&!album&&!greet&&!basket&&!lab&&!christmasView} christmasNotes={christmasControls&&!christmasView?christmasNotes:null} onReadChristmasNote={setChristmasView} event={live.event} overview={overview} paused={album||map||greet||basket||lab||!!prep||!!onboard||!!christmasView||watchingFireworks} destination={destination} onPosition={setPosition} onNear={setNear} onData={setData}/>
         <Prewarm ready={!!data} pass={prep?1:0} onProgress={setWarmPct} onDone={onWarmDone}/>
       </Suspense>
     </Canvas></ErrorBoundary>
@@ -120,19 +142,43 @@ function App(){
     {/* góc trái trên: tên trường (bấm để thu gọn chỉ còn vòng tròn AD) → thiệp 20/11 → sự kiện đang diễn ra */}
     <div className="hud-left">
      <header className={compact?'compact':''} onClick={()=>setCompact(v=>!v)} title={compact?'Hiện tên trường':'Thu gọn'}><div className="seal">AD</div><div className="hdr-text"><small>HẢI PHÒNG · KHÔNG GIAN KỶ NIỆM</small><h1>THPT An Dương</h1><p>Ký ức sân trường</p></div></header>
+     {!overview&&near&&!album&&!map&&!onboard&&!prep&&!greet&&!basket&&!lab&&!christmasView&&<button type="button" className="memory-album-button" aria-label="Mở kỷ niệm sân trường" onClick={()=>{startAlbumMusic().catch(()=>{});setAlbum(true);}}>
+      <svg className="memory-album-monogram" viewBox="0 0 112 58" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+       <path strokeWidth="2.25" d="M7 41c4 11 16 9 23-1C38 28 40 12 56 5c-6 9-9 22-10 32-1 7 1 10 6 9 3 0 5-2 7-4"/>
+       <path strokeWidth="1.45" d="M24 28c13-3 26-3 39-1"/>
+       <path strokeWidth="2.15" d="M66 18C72 7 82 5 90 10c11 7 9 23 2 33-6 9-16 12-28 10-6-1-10-6-6-7 4-2 10 4 17 5 12 2 23 0 31-3M75 10c-3 17-7 30-13 45"/>
+      </svg>
+      <span>Celebrate</span>
+     </button>}
+
      {live.event==='teachers'&&<GreetingBadge onOpen={()=>{setGreet(true);setAlbum(false);setMap(false)}}/>}
      {live.event&&<EventPill event={live.event} note={live.note} onGo={()=>visit(EVENT_INFO[live.event].spot)}/>}
     </div>
     {/* góc phải trên: nhân vật & bản đồ (điện thoại: chỉ biểu tượng) */}
+    {live.event!=='campfire'&&!album&&!onboard&&!prep&&<button type="button" className="christmas-music-button"
+     aria-label={christmasMusic.muted?'Bật nhạc Giáng sinh':'Tắt nhạc Giáng sinh'} aria-pressed={christmasMusic.muted} onClick={christmasMusic.toggle}>
+     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 9h4l5-4v14l-5-4H3z"/>
+      {christmasMusic.muted?<path d="M3 3l18 18"/>:<path d="M16 9a4 4 0 010 6m3-9a8 8 0 010 12"/>}
+     </svg>
+    </button>}
+    {watchingFireworks&&<button className="fireworks-watch" onClick={()=>setFireworksUntil(0)}>Quay lại nhân vật</button>}
     <nav className="top-nav"><OnlineCount/><button onClick={()=>setOnboard('creator')} title={describeProfile(profile)} aria-label="Nhân vật"><span className="ico" aria-hidden="true">👤</span><span className="lbl">Nhân vật</span></button><button onClick={()=>{setMap(true);setAlbum(false)}} aria-label="Bản đồ"><span className="ico" aria-hidden="true">🗺️</span><span className="lbl">Bản đồ</span><kbd>M</kbd></button></nav>
-    {IS_TOUCH&&!onboard&&!prep&&!overview&&!basket&&!lab&&!map&&!album&&!greet&&<TouchControls near={near}/>}
-    {!overview&&near&&!album&&!map&&!onboard&&!prep&&!greet&&!basket&&!lab&&<div className="prompt memory-prompt"><kbd>E</kbd> Mở kỷ niệm sân trường</div>}
+    {IS_TOUCH&&!watchingFireworks&&!onboard&&!prep&&!overview&&!basket&&!lab&&!map&&!album&&!greet&&<TouchControls/>}
+
     <ChatDock>
      <PrivateChat position={position} enabled={!onboard&&!prep&&!overview&&!map&&!album&&!greet&&!basket&&!lab}/>
      {live.chatOpen&&<ChatPanel messages={live.chat} title={live.event?`Trò chuyện · ${EVENT_INFO[live.event].title}`:'Trò chuyện chung'}/>}
     </ChatDock>
     {greet&&<GreetingModal onClose={()=>setGreet(false)}/>}
     {map&&<div className="modal" role="dialog" aria-modal="true" aria-label="Bản đồ trường"><section className="map-panel"><button className="close" onClick={()=>setMap(false)} aria-label="Đóng bản đồ">×</button><small>KHUÔN VIÊN THEO ẢNH THAM CHIẾU</small><h2>Từ cổng trường qua hai hàng cau.</h2><div className="map-grid"><CampusMap position={position}/><div className="place-list"><p>Chọn điểm bắt đầu khám phá. Cầu thang đi bộ nối các tầng.</p>{data?.places.map(p=><button key={p.id} onClick={()=>visit(p.position)}>{p.label}<span>→</span></button>)}<button onClick={()=>visit(data?.spawn??[8,1,17])}>Về sân trường <span>→</span></button></div></div><p>Các vị trí và kích thước đang được ước lượng từ ảnh. Bàn ghế, phòng và cầu thang là bố trí cơ bản để khám phá, chưa phải bản đo hiện trạng.</p></section></div>}
+    {christmasControls&&!christmasView&&<div className="christmas-note-actions">
+     <button onClick={()=>setChristmasView('compose')}>Viết lời chúc Giáng sinh</button>
+     <button onClick={()=>setChristmasView('list')}>Xem lời chúc</button>
+    </div>}
+    {christmasView&&<ChristmasNoteDialog key={christmasView.id??christmasView} view={christmasView} notes={christmasNotes} profile={profile}
+     onRead={setChristmasView} onCompose={()=>setChristmasView('compose')} onClose={()=>setChristmasView(null)}
+     onSaved={note=>{setChristmasNotes(notes=>[note,...notes.filter(n=>n.id!==note.id)].slice(0,120));setChristmasView(note);}}/>}
     {album&&<MemoryAlbum onClose={()=>setAlbum(false)}/>}
     {basket&&<Suspense fallback={null}><BasketballGame game={basket} onClose={()=>setBasket(false)}/></Suspense>}
     {!onboard&&!overview&&<LabComputer onOpenChange={setLab}/>}
