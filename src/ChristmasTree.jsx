@@ -3,6 +3,7 @@ import {useFrame} from '@react-three/fiber';
 import {CylinderCollider,RigidBody} from '@react-three/rapier';
 import * as THREE from 'three';
 import {CAMPFIRE_POS} from './live';
+import {nightFactor} from './DayCycle';
 
 const TIERS=8;
 const GOLDEN_ANGLE=Math.PI*(3-Math.sqrt(5));
@@ -19,6 +20,25 @@ const FRONT_GIFTS=[
 const GIFT_COUNT=REAR_GIFT_END+FRONT_GIFTS.length;
 const BRANCH_COUNT=TIERS*9;
 const LIGHT_COUNT=240;
+
+// Use each instance's own pigment for the low-light fill, preserving shaded faces.
+const nightFill={value:0};
+function tintedFill(strength){
+ return shader=>{
+  shader.uniforms.christmasNightFill=nightFill;
+  shader.fragmentShader='uniform float christmasNightFill;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',
+   `#include <emissivemap_fragment>
+    totalEmissiveRadiance += diffuseColor.rgb * ${strength} * christmasNightFill;`);
+ };
+}
+const giftFill=tintedFill('0.62'),foliageFill=tintedFill('0.24');
+const giftProgram=()=> 'christmas-gift-fill';
+const foliageProgram=()=> 'christmas-foliage-fill';
+function bulbNightSize(shader){
+ shader.uniforms.christmasNightFill=nightFill;
+ shader.vertexShader='uniform float christmasNightFill;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+  '#include <begin_vertex>\n transformed *= 1.0 + 0.18605 * christmasNightFill;');
+}
 
 export function ChristmasTree(){
  const branches=useRef(),ornaments=useRef(),lights=useRef([]),star=useRef();
@@ -82,8 +102,11 @@ export function ChristmasTree(){
   }
  },[]);
  useFrame(({clock})=>{
+  const night=nightFactor();
+  nightFill.value=night;
   lights.current.forEach((mesh,i)=>{
-   if(mesh)mesh.material.opacity=.18+.82*Math.pow(.5+.5*Math.sin(clock.elapsedTime*4.2+i*Math.PI/2),2);
+   const low=.18+.34*night;
+   if(mesh)mesh.material.opacity=low+(1-low)*Math.pow(.5+.5*Math.sin(clock.elapsedTime*4.2+i*Math.PI/2),2);
   });
   if(star.current)star.current.rotation.y=clock.elapsedTime*.36;
  });
@@ -91,22 +114,22 @@ export function ChristmasTree(){
   <mesh position={[0,.18,0]} receiveShadow><cylinderGeometry args={[3.3,3.4,.36,24]}/><meshStandardMaterial color="#63453d"/></mesh>
   <mesh position={[0,.42,0]} castShadow><cylinderGeometry args={[.31,.45,.9,12]}/><meshStandardMaterial color="#593a29"/></mesh>
   <instancedMesh ref={branches} args={[undefined,undefined,BRANCH_COUNT]} castShadow receiveShadow>
-   <coneGeometry args={[1,1,20]}/><meshStandardMaterial roughness={.95}/>
+   <coneGeometry args={[1,1,20]}/><meshStandardMaterial roughness={.95} onBeforeCompile={foliageFill} customProgramCacheKey={foliageProgram}/>
   </instancedMesh>
   <instancedMesh ref={ornaments} args={[undefined,undefined,TIERS*16]}>
-   <sphereGeometry args={[1,10,8]}/><meshStandardMaterial roughness={.26} metalness={.3} emissive="#402214" emissiveIntensity={.45}/>
+   <sphereGeometry args={[1,10,8]}/><meshStandardMaterial roughness={.26} metalness={.3} emissive="#402214" emissiveIntensity={.45} onBeforeCompile={foliageFill} customProgramCacheKey={foliageProgram}/>
   </instancedMesh>
   {BULBS.map((color,i)=><instancedMesh key={color} ref={mesh=>{lights.current[i]=mesh;}} args={[undefined,undefined,LIGHT_COUNT/4]}>
-   <sphereGeometry args={[1,8,6]}/><meshBasicMaterial transparent depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending}/>
+   <sphereGeometry args={[1,8,6]}/><meshBasicMaterial transparent depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} onBeforeCompile={bulbNightSize}/>
   </instancedMesh>)}
   <instancedMesh ref={gifts} args={[undefined,undefined,GIFT_COUNT]} castShadow receiveShadow>
-   <boxGeometry/><meshStandardMaterial roughness={.58} emissive="#35202b" emissiveIntensity={.45}/>
+   <boxGeometry/><meshStandardMaterial roughness={.58} emissive="#35202b" emissiveIntensity={.45} onBeforeCompile={giftFill} customProgramCacheKey={giftProgram}/>
   </instancedMesh>
   <instancedMesh ref={ribbons} args={[undefined,undefined,GIFT_COUNT*2]}>
-   <boxGeometry/><meshStandardMaterial roughness={.42} metalness={.24} emissive="#67451b" emissiveIntensity={.6}/>
+   <boxGeometry/><meshStandardMaterial roughness={.42} metalness={.24} emissive="#67451b" emissiveIntensity={.6} onBeforeCompile={giftFill} customProgramCacheKey={giftProgram}/>
   </instancedMesh>
   <instancedMesh ref={bows} args={[undefined,undefined,GIFT_COUNT*2]}>
-   <sphereGeometry args={[1,10,8]}/><meshStandardMaterial roughness={.4} metalness={.23}/>
+   <sphereGeometry args={[1,10,8]}/><meshStandardMaterial roughness={.4} metalness={.23} onBeforeCompile={giftFill} customProgramCacheKey={giftProgram}/>
   </instancedMesh>
   <group ref={star} position={[0,10.85,0]}>
    <mesh position={[0,0,-.08]}><extrudeGeometry args={[starShape,starOptions]}/><meshStandardMaterial color="#ffcf60" emissive="#ff9d16" emissiveIntensity={1.4} metalness={.25}/></mesh>
